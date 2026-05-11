@@ -1,0 +1,19 @@
+# Credentials & secrets
+.env
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+
+# Telethon session
+*.session
+*.session-journal
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
