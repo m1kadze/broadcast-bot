@@ -64,7 +64,7 @@ def main_menu_kb(chats: list[Chat], page: int = 0) -> InlineKeyboardMarkup:
     builder.button(text="⛔ Выключить все", callback_data=BulkToggleCb(enabled=False))
     builder.button(text="➕ Добавить чат", callback_data="add_chat")
 
-    row_widths = [1] * len(page_chats)
+    row_widths = [2] * (len(page_chats) // 2) + ([1] if len(page_chats) % 2 else [])
     if nav_count:
         row_widths.append(nav_count)
     row_widths += [2, 1]
