@@ -12,8 +12,10 @@ from app.callbacks import (
     ConfirmDeleteCb,
     DeleteCb,
     IntervalCb,
+    NotifyErrorsCb,
     PageCb,
     TextCb,
+    TimeWindowCb,
     ToggleCb,
     TopicCb,
 )
@@ -72,15 +74,20 @@ def main_menu_kb(chats: list[Chat], page: int = 0) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def chat_menu_kb(chat_id: int, enabled: bool) -> InlineKeyboardMarkup:
+def chat_menu_kb(chat_id: int, enabled: bool, notify_errors: bool) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(
         text="🔌 Выключить" if enabled else "🔌 Включить",
         callback_data=ToggleCb(chat_id=chat_id),
     )
     builder.button(text="⏱ Изменить интервал", callback_data=IntervalCb(chat_id=chat_id))
+    builder.button(text="🕐 Часы отправки", callback_data=TimeWindowCb(chat_id=chat_id))
     builder.button(text="🧵 Изменить тему", callback_data=TopicCb(chat_id=chat_id))
     builder.button(text="✍️ Изменить текст", callback_data=TextCb(chat_id=chat_id))
+    builder.button(
+        text="🔔 Уведомления об ошибках: Вкл" if notify_errors else "🔕 Уведомления об ошибках: Выкл",
+        callback_data=NotifyErrorsCb(chat_id=chat_id),
+    )
     builder.button(text="🗑 Удалить чат", callback_data=DeleteCb(chat_id=chat_id))
     builder.button(text="⬅️ Назад", callback_data="back")
     builder.adjust(1)

@@ -42,6 +42,19 @@ def _file_ext(file_name: Optional[str], default: str) -> str:
     return default
 
 
+_MEDIA_EXT = {
+    MediaType.PHOTO: ".jpg",
+    MediaType.VIDEO: ".mp4",
+    MediaType.ANIMATION: ".gif",
+}
+
+
+def _named_buffer(data: bytes, media_id: str, media_type: MediaType) -> BytesIO:
+    buf = BytesIO(data)
+    buf.name = f"{media_id}{_MEDIA_EXT[media_type]}"
+    return buf
+
+
 class MediaService:
     def __init__(self, client: "TelegramClient", media_repo: MediaRepository) -> None:
         self._client = client
@@ -89,7 +102,7 @@ class MediaService:
             if data:
                 await self._client.send_file(
                     chat_id,
-                    BytesIO(data),
+                    _named_buffer(data, payload.media_id, payload.media_type),
                     caption=payload.caption_html or None,
                     parse_mode="html",
                     reply_to=topic_id,
@@ -101,7 +114,7 @@ class MediaService:
                     continue
                 data = await self._repo.get(item.media_id)
                 if data:
-                    files.append(BytesIO(data))
+                    files.append(_named_buffer(data, item.media_id, item.media_type))
                     captions.append(item.caption_html or "")
             if files:
                 await self._client.send_file(

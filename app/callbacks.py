@@ -21,6 +21,14 @@ class TextCb(CallbackData, prefix="text"):
     chat_id: int
 
 
+class TimeWindowCb(CallbackData, prefix="timewin"):
+    chat_id: int
+
+
+class NotifyErrorsCb(CallbackData, prefix="notify_err"):
+    chat_id: int
+
+
 class DeleteCb(CallbackData, prefix="delete"):
     chat_id: int
 

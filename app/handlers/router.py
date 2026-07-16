@@ -14,8 +14,10 @@ from app.callbacks import (
     ConfirmDeleteCb,
     DeleteCb,
     IntervalCb,
+    NotifyErrorsCb,
     PageCb,
     TextCb,
+    TimeWindowCb,
     ToggleCb,
     TopicCb,
 )
@@ -31,7 +33,15 @@ from app.models.chat import Chat
 from app.models.payload import payload_from_json, payload_to_json
 from app.services.media import MediaService
 from app.states import AddChatStates, EditChatStates, get_chat_id, set_chat_id
-from app.utils import format_dt, format_interval, is_admin, is_cancel, parse_interval
+from app.utils import (
+    format_dt,
+    format_interval,
+    format_time_window,
+    is_admin,
+    is_cancel,
+    parse_interval,
+    parse_time_window,
+)
 
 log = logging.getLogger(__name__)
 router = Router()
@@ -45,11 +55,6 @@ _PAYLOAD_LABELS: dict[str, str] = {
     "animation": "gif",
     "media_group": "альбом",
 }
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _render_chat_text(chat: Chat) -> str:
@@ -74,6 +79,8 @@ def _render_chat_text(chat: Chat) -> str:
         f"• ID: <code>{chat.chat_id}</code>\n"
         f"{topic_line}"
         f"• Интервал: <b>{format_interval(chat.interval_sec)}</b>\n"
+        f"• Часы отправки: <b>{format_time_window(chat.active_from, chat.active_to)}</b>\n"
+        f"• Увед. об ошибках: <b>{'включены' if chat.notify_errors else 'выключены'}</b>\n"
         f"• Текст: <b>{'задан' if has_content else 'не задан'}</b>\n"
         f"{type_line}\n"
         "<b>📈 Отправки</b>\n"
@@ -114,7 +121,7 @@ async def _show_chat_menu(
         else:
             await target.answer(msg)
         return
-    kb = chat_menu_kb(chat_id, chat.enabled)
+    kb = chat_menu_kb(chat_id, chat.enabled, chat.notify_errors)
     text = _render_chat_text(chat)
     if isinstance(target, CallbackQuery):
         await target.message.edit_text(text, reply_markup=kb)
@@ -123,19 +130,9 @@ async def _show_chat_menu(
         await target.answer(text, reply_markup=kb)
 
 
-# ---------------------------------------------------------------------------
-# Error handler
-# ---------------------------------------------------------------------------
-
-
 @router.error()
 async def handle_error(event: ErrorEvent) -> None:
     log.error("Unhandled exception in handler", exc_info=event.exception)
-
-
-# ---------------------------------------------------------------------------
-# Commands
-# ---------------------------------------------------------------------------
 
 
 @router.message(CommandStart())
@@ -196,11 +193,6 @@ async def cmd_status(
     )
 
 
-# ---------------------------------------------------------------------------
-# Main menu callbacks
-# ---------------------------------------------------------------------------
-
-
 @router.callback_query(F.data == "back")
 async def cb_back(callback: CallbackQuery, chat_repo: ChatRepository) -> None:
     await _show_main_menu(callback, chat_repo)
@@ -226,11 +218,6 @@ async def cb_bulk_toggle(
 ) -> None:
     await chat_repo.set_all_enabled(callback_data.enabled)
     await _show_main_menu(callback, chat_repo)
-
-
-# ---------------------------------------------------------------------------
-# Add chat
-# ---------------------------------------------------------------------------
 
 
 @router.callback_query(F.data == "add_chat")
@@ -287,11 +274,6 @@ async def msg_add_chat(
     await _show_chat_menu(resolved["chat_id"], message, chat_repo)
 
 
-# ---------------------------------------------------------------------------
-# Chat card callbacks
-# ---------------------------------------------------------------------------
-
-
 @router.callback_query(ToggleCb.filter())
 async def cb_toggle(
     callback: CallbackQuery, callback_data: ToggleCb, chat_repo: ChatRepository
@@ -301,6 +283,18 @@ async def cb_toggle(
         await callback.answer("❗ Чат не найден.", show_alert=True)
         return
     await chat_repo.set_enabled(callback_data.chat_id, not chat.enabled)
+    await _show_chat_menu(callback_data.chat_id, callback, chat_repo)
+
+
+@router.callback_query(NotifyErrorsCb.filter())
+async def cb_toggle_notify_errors(
+    callback: CallbackQuery, callback_data: NotifyErrorsCb, chat_repo: ChatRepository
+) -> None:
+    chat = await chat_repo.get(callback_data.chat_id)
+    if not chat:
+        await callback.answer("❗ Чат не найден.", show_alert=True)
+        return
+    await chat_repo.set_notify_errors(callback_data.chat_id, not chat.notify_errors)
     await _show_chat_menu(callback_data.chat_id, callback, chat_repo)
 
 
@@ -319,11 +313,6 @@ async def cb_confirm_delete(
 ) -> None:
     await chat_repo.delete(callback_data.chat_id)
     await _show_main_menu(callback, chat_repo)
-
-
-# ---------------------------------------------------------------------------
-# Edit interval
-# ---------------------------------------------------------------------------
 
 
 @router.callback_query(IntervalCb.filter())
@@ -372,9 +361,57 @@ async def msg_save_interval(
     await _show_chat_menu(chat_id, message, chat_repo)
 
 
-# ---------------------------------------------------------------------------
-# Edit topic
-# ---------------------------------------------------------------------------
+@router.callback_query(TimeWindowCb.filter())
+async def cb_edit_time_window(
+    callback: CallbackQuery,
+    callback_data: TimeWindowCb,
+    state: FSMContext,
+    chat_repo: ChatRepository,
+) -> None:
+    if not await chat_repo.get(callback_data.chat_id):
+        await callback.answer("❗ Чат не найден.", show_alert=True)
+        return
+    await set_chat_id(state, callback_data.chat_id)
+    await state.set_state(EditChatStates.time_window)
+    await callback.message.answer(
+        "🕐 Укажите часы отправки по МСК в формате <code>09:00-22:00</code>.\n"
+        "<blockquote>Окно может переходить через полночь, например 22:00-06:00. "
+        "Чтобы убрать ограничение и слать круглосуточно, отправьте 0.</blockquote>",
+        reply_markup=cancel_kb(),
+    )
+    await callback.answer()
+
+
+@router.message(EditChatStates.time_window)
+async def msg_save_time_window(
+    message: Message, state: FSMContext, chat_repo: ChatRepository
+) -> None:
+    text = (message.text or "").strip()
+    if is_cancel(text):
+        await state.clear()
+        await _show_main_menu(message, chat_repo)
+        return
+
+    chat_id = await get_chat_id(state)
+    if chat_id is None:
+        await state.clear()
+        await message.answer("❗ Чат не найден.")
+        return
+
+    if text in {"0", "сброс"}:
+        await chat_repo.update_time_window(chat_id, None, None)
+        await state.clear()
+        await _show_chat_menu(chat_id, message, chat_repo)
+        return
+
+    window = parse_time_window(text)
+    if window is None:
+        await message.answer("❗ Неверный формат. Пример: 09:00-22:00. Для сброса — 0.")
+        return
+
+    await chat_repo.update_time_window(chat_id, window[0], window[1])
+    await state.clear()
+    await _show_chat_menu(chat_id, message, chat_repo)
 
 
 @router.callback_query(TopicCb.filter())
@@ -428,11 +465,6 @@ async def msg_save_topic(
     await chat_repo.update_topic(chat_id, topic_id)
     await state.clear()
     await _show_chat_menu(chat_id, message, chat_repo)
-
-
-# ---------------------------------------------------------------------------
-# Edit payload (text / media)
-# ---------------------------------------------------------------------------
 
 
 @router.callback_query(TextCb.filter())

@@ -12,6 +12,7 @@ class EditChatStates(StatesGroup):
     interval = State()
     text = State()
     topic = State()
+    time_window = State()
 
 
 async def get_chat_id(state: FSMContext) -> Optional[int]:

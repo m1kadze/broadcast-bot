@@ -1,0 +1,15 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /app/data/bot.db
+      SESSION_NAME: /app/data/userbot
+    volumes:
+      - ./data:/app/data
+    # Первый запуск требует интерактивного ввода телефона/кода для авторизации userbot —
+    # используйте `docker compose run --rm bot`, затем `docker compose up -d`.
+    stdin_open: true
+    tty: true

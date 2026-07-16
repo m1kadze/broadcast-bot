@@ -8,7 +8,8 @@ from app.models.chat import Chat
 class ChatRepository:
     _SELECT = (
         "SELECT chat_id, title, interval_sec, text, payload_json, "
-        "topic_id, enabled, sent_ok, sent_fail, last_sent_at, last_error FROM chats"
+        "topic_id, enabled, sent_ok, sent_fail, last_sent_at, last_error, "
+        "active_from, active_to, notify_errors FROM chats"
     )
 
     def __init__(self, db_path: str) -> None:
@@ -40,6 +41,9 @@ class ChatRepository:
             ("payload_json", "TEXT"),
             ("topic_id", "INTEGER"),
             ("last_error", "TEXT"),
+            ("active_from", "INTEGER"),
+            ("active_to", "INTEGER"),
+            ("notify_errors", "INTEGER NOT NULL DEFAULT 0"),
         ):
             if col not in cols:
                 await self._conn.execute(f"ALTER TABLE chats ADD COLUMN {col} {definition}")
@@ -61,6 +65,9 @@ class ChatRepository:
             sent_fail=row[8],
             last_sent_at=row[9],
             last_error=row[10],
+            active_from=row[11],
+            active_to=row[12],
+            notify_errors=bool(row[13]),
         )
 
     async def get(self, chat_id: int) -> Optional[Chat]:
@@ -112,6 +119,22 @@ class ChatRepository:
     async def update_topic(self, chat_id: int, topic_id: Optional[int]) -> None:
         await self._conn.execute(
             "UPDATE chats SET topic_id = ? WHERE chat_id = ?", (topic_id, chat_id)
+        )
+        await self._conn.commit()
+
+    async def set_notify_errors(self, chat_id: int, notify_errors: bool) -> None:
+        await self._conn.execute(
+            "UPDATE chats SET notify_errors = ? WHERE chat_id = ?",
+            (int(notify_errors), chat_id),
+        )
+        await self._conn.commit()
+
+    async def update_time_window(
+        self, chat_id: int, active_from: Optional[int], active_to: Optional[int]
+    ) -> None:
+        await self._conn.execute(
+            "UPDATE chats SET active_from = ?, active_to = ? WHERE chat_id = ?",
+            (active_from, active_to, chat_id),
         )
         await self._conn.commit()
 

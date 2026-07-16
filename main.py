@@ -55,10 +55,10 @@ async def main() -> None:
     client = TelegramClient(SESSION_NAME, API_ID, API_HASH)
     await _authorize(client)
 
-    media_service = MediaService(client, media_repo)
-    sender_service = SenderService(chat_repo, media_service)
-
     bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
+    media_service = MediaService(client, media_repo)
+    sender_service = SenderService(chat_repo, media_service, bot)
+
     dp = Dispatcher()
     dp.include_router(router)
     dp.update.middleware(DependencyMiddleware(chat_repo, media_service))

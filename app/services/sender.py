@@ -1,13 +1,17 @@
 import asyncio
+import html
 import logging
 from datetime import datetime, timezone
 
+from aiogram import Bot
 from telethon.errors import FloodWaitError
 
+from config import ADMIN_IDS
 from app.db.repository import ChatRepository
 from app.models.chat import Chat
 from app.models.payload import payload_from_json
 from app.services.media import MediaService
+from app.utils import MSK, is_within_window
 
 log = logging.getLogger(__name__)
 
@@ -16,9 +20,10 @@ class SenderService:
     _TICK = 5
     _FLOOD_DELAY = 0.5
 
-    def __init__(self, chat_repo: ChatRepository, media_service: MediaService) -> None:
+    def __init__(self, chat_repo: ChatRepository, media_service: MediaService, bot: Bot) -> None:
         self._chat_repo = chat_repo
         self._media = media_service
+        self._bot = bot
 
     async def run(self) -> None:
         log.info("Sender loop started")
@@ -35,6 +40,8 @@ class SenderService:
 
     def _is_due(self, chat: Chat, now: datetime) -> bool:
         if not chat.payload_json and not chat.text.strip():
+            return False
+        if not is_within_window(chat.active_from, chat.active_to, now.astimezone(MSK)):
             return False
         if not chat.last_sent_at:
             return True
@@ -62,3 +69,17 @@ class SenderService:
             await self._chat_repo.increment_sent(
                 chat.chat_id, False, now.isoformat(), error=str(e)
             )
+            if chat.notify_errors:
+                await self._notify_error(chat, e)
+
+    async def _notify_error(self, chat: Chat, error: Exception) -> None:
+        text = (
+            "⚠️ <b>Ошибка отправки</b>\n"
+            f"• Чат: <b>{html.escape(chat.title)}</b> (<code>{chat.chat_id}</code>)\n"
+            f"• Ошибка: <code>{html.escape(str(error)[:300])}</code>"
+        )
+        for admin_id in ADMIN_IDS:
+            try:
+                await self._bot.send_message(admin_id, text)
+            except Exception:
+                log.error("Failed to notify admin %d about chat error", admin_id, exc_info=True)
