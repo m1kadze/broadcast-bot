@@ -1,9 +1,9 @@
 <p>
   <picture>
-    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="./docs/cover-mobile-dark.svg">
-    <source media="(max-width: 700px)" srcset="./docs/cover-mobile-light.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/cover-dark.svg">
-    <img width="100%" src="./docs/cover-light.svg" alt="Broadcast Bot — Публикации по расписанию в Telegram">
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="./docs/menu-mobile-dark.svg">
+    <source media="(max-width: 700px)" srcset="./docs/menu-mobile-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/menu-dark.svg">
+    <img width="100%" src="./docs/menu-light.svg" alt="Broadcast Bot — Публикации по расписанию в Telegram">
   </picture>
 </p>
 
